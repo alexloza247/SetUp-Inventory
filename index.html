@@ -58,6 +58,11 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
     <button class="btn primary" id="btn-create" style="margin-top:12px">Crear usuario</button>
   </div>
   <div class="card">
+    <h2 style="margin-top:0">Usuarios</h2>
+    <button class="btn secondary" id="btn-load-users">Cargar usuarios</button>
+    <div id="users-list" style="margin-top:12px"></div>
+  </div>
+  <div class="card">
     <p class="muted" style="margin:0">El usuario se crea en Supabase con login <b>usuario@keepinventory.local</b>. Gerente/colaborador quedan ligados a una sucursal; el supervisor puede ver varias.</p>
   </div>
 </main>
@@ -88,6 +93,66 @@ $("role").addEventListener("change",()=>{
   $("branch-single").classList.toggle("hidden",sup);
   $("branch-multi").classList.toggle("hidden",!sup);
 });
+
+
+let allUsers=[];
+async function edgeCall(body){
+  const admin_secret=$("admin-secret").value;
+  if(!admin_secret){toast("Escribe la contraseña de administrador primero");throw new Error("no admin");}
+  const res=await fetch(EDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify({admin_secret,...body})});
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok||data.error) throw new Error(data.error||("Error "+res.status));
+  return data;
+}
+async function loadUsers(){
+  $("btn-load-users").textContent="Cargando…";
+  try{
+    const data=await edgeCall({action:"list-users"});
+    allUsers=data.users||[];
+    renderUsers();
+  }catch(e){toast(e.message);}
+  finally{$("btn-load-users").textContent="Cargar usuarios";}
+}
+function renderUsers(){
+  const box=$("users-list");
+  if(!allUsers.length){box.innerHTML='<p class="muted">Sin usuarios.</p>';return;}
+  box.innerHTML=allUsers.map(u=>{
+    const branches=u.role==="supervisor"?(u.branches||[]).join(", "):(u.branch||"");
+    return '<div class="card" style="margin:8px 0"><b>'+(u.name||u.email)+'</b><div class="muted">'+(u.role||"gerente")+' · '+branches+'</div><div class="muted" style="font-size:12px">'+(u.email||"")+'</div><div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn secondary" data-edit="'+u.id+'" style="width:auto;padding:8px 12px">Editar</button><button class="btn secondary" data-reset="'+u.id+'" style="width:auto;padding:8px 12px">Reiniciar contraseña</button><button class="btn secondary" data-del="'+u.id+'" style="width:auto;padding:8px 12px;color:#8E1616">Borrar</button></div><div id="edit-'+u.id+'" class="hidden" style="margin-top:10px"></div></div>';
+  }).join("");
+  box.querySelectorAll("[data-edit]").forEach(b=>b.addEventListener("click",()=>showEdit(b.dataset.edit)));
+  box.querySelectorAll("[data-reset]").forEach(b=>b.addEventListener("click",()=>resetPass(b.dataset.reset)));
+  box.querySelectorAll("[data-del]").forEach(b=>b.addEventListener("click",()=>delUser(b.dataset.del)));
+}
+async function showEdit(id){
+  const u=allUsers.find(x=>x.id===id); if(!u)return;
+  const box=$("edit-"+id);
+  if(!box.classList.contains("hidden")){box.classList.add("hidden");return;}
+  // cargar sucursales disponibles
+  let branchList=[];
+  try{ const d=await edgeCall({action:"list-branches"}); branchList=d.branches||[]; }catch(e){}
+  const isSup=u.role==="supervisor";
+  box.innerHTML='<label class="f">Rol</label><select id="er-'+id+'"><option value="gerente"'+(u.role==="gerente"?" selected":"")+'>Gerente</option><option value="colaborador"'+(u.role==="colaborador"?" selected":"")+'>Colaborador</option><option value="supervisor"'+(u.role==="supervisor"?" selected":"")+'>Supervisor</option></select><label class="f">Sucursal(es)</label><div id="eb-'+id+'">'+(isSup?branchList.map(b=>'<label style="display:flex;gap:8px;padding:6px 0"><input type="checkbox" value="'+b+'" '+( (u.branches||[]).includes(b)?"checked":"")+' style="width:auto"> '+b+'</label>').join(""):'<input id="esingle-'+id+'" value="'+(u.branch||"")+'" placeholder="Sucursal">')+'</div><button class="btn primary" id="save-'+id+'" style="margin-top:10px">Guardar cambios</button>';
+  box.classList.remove("hidden");
+  $("save-"+id).addEventListener("click",async()=>{
+    const role=$("er-"+id).value;
+    let branches=[];
+    if(role==="supervisor") branches=[...box.querySelectorAll("#eb-"+id+" input:checked")].map(el=>el.value);
+    else { const v=$("esingle-"+id).value.trim().toUpperCase(); if(v) branches=[v]; }
+    if(!branches.length){toast("Selecciona al menos una sucursal");return;}
+    try{ await edgeCall({action:"update-user",user_id:id,role,branches}); toast("Usuario actualizado"); loadUsers(); }catch(e){toast(e.message);}
+  });
+}
+async function resetPass(id){
+  const np=prompt("Nueva contraseña (mínimo 6 caracteres):");
+  if(!np)return;
+  try{ await edgeCall({action:"reset-password",user_id:id,new_password:np}); toast("Contraseña reiniciada"); }catch(e){toast(e.message);}
+}
+async function delUser(id){
+  if(!confirm("¿Borrar este usuario?"))return;
+  try{ await edgeCall({action:"delete-user",user_id:id}); toast("Usuario borrado"); loadUsers(); }catch(e){toast(e.message);}
+}
+$("btn-load-users").addEventListener("click",loadUsers);
 
 $("btn-create").addEventListener("click",async()=>{
   const admin_secret=$("admin-secret").value;
