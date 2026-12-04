@@ -33,6 +33,10 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
   <p>Crear usuarios · Fanáticos de la Pizza</p>
 </header>
 <main>
+  <div class="card">
+    <label class="f" style="margin-top:0">Contraseña de administrador</label>
+    <input id="admin-secret" type="password" placeholder="ADMIN_SECRET">
+  </div>
   <div class="tabs">
     <button id="tab-btn-create" class="active">Crear usuario</button>
     <button id="tab-btn-list">Lista de usuarios</button>
@@ -41,8 +45,6 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
   <div id="tab-create">
   <div class="card">
     <h2 style="margin-top:0">Nuevo usuario</h2>
-    <label class="f">Contraseña de administrador</label>
-    <input id="admin-secret" type="password" placeholder="ADMIN_SECRET">
     <label class="f">Usuario</label>
     <input id="username" placeholder="Ej. ARELY BELTRAN">
     <label class="f">Contraseña</label>
