@@ -22,6 +22,9 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
 .branch-chip button{background:none;border:none;color:#8E1616;font-weight:800;cursor:pointer}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#3A2A1A;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;max-width:90vw;text-align:center}
 .hidden{display:none!important}
+.tabs{display:flex;gap:8px;margin:12px 0}
+.tabs button{flex:1;padding:10px;border:none;border-radius:10px;background:#F0E2C8;color:#8E1616;font-weight:700;cursor:pointer}
+.tabs button.active{background:#8E1616;color:#fff}
 </style>
 </head>
 <body>
@@ -30,6 +33,12 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
   <p>Crear usuarios · Fanáticos de la Pizza</p>
 </header>
 <main>
+  <div class="tabs">
+    <button id="tab-btn-create" class="active">Crear usuario</button>
+    <button id="tab-btn-list">Lista de usuarios</button>
+    <button id="tab-btn-edit">Editar usuarios</button>
+  </div>
+  <div id="tab-create">
   <div class="card">
     <h2 style="margin-top:0">Nuevo usuario</h2>
     <label class="f">Contraseña de administrador</label>
@@ -57,10 +66,21 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
     <p id="msg" class="muted" style="color:#8E1616"></p>
     <button class="btn primary" id="btn-create" style="margin-top:12px">Crear usuario</button>
   </div>
+  </div>
+  <div id="tab-list" class="hidden">
   <div class="card">
-    <h2 style="margin-top:0">Usuarios</h2>
+    <h2 style="margin-top:0">Lista de usuarios</h2>
+    <button class="btn secondary" id="btn-load-users2">Cargar usuarios</button>
+    <div id="users-list2" style="margin-top:12px"></div>
+  </div>
+  </div>
+  <div id="tab-edit" class="hidden">
+  <div class="card">
+    <h2 style="margin-top:0">Editar usuarios</h2>
     <button class="btn secondary" id="btn-load-users">Cargar usuarios</button>
     <div id="users-list" style="margin-top:12px"></div>
+  </div>
+  </div>
   </div>
   <div class="card">
     <p class="muted" style="margin:0">El usuario se crea en Supabase con login <b>usuario@keepinventory.local</b>. Gerente/colaborador quedan ligados a una sucursal; el supervisor puede ver varias.</p>
@@ -96,6 +116,34 @@ $("role").addEventListener("change",()=>{
 
 
 let allUsers=[];
+
+function showTab(name){
+  ["create","list","edit"].forEach(n=>{
+    $("tab-"+n).classList.toggle("hidden", n!==name);
+    $("tab-btn-"+n).classList.toggle("active", n===name);
+  });
+  if(name==="list") loadUsersList();
+  if(name==="edit") loadUsers();
+}
+$("tab-btn-create").addEventListener("click",()=>showTab("create"));
+$("tab-btn-list").addEventListener("click",()=>showTab("list"));
+$("tab-btn-edit").addEventListener("click",()=>showTab("edit"));
+async function loadUsersList(){
+  $("btn-load-users2").textContent="Cargando…";
+  try{
+    const data=await edgeCall({action:"list-users"});
+    allUsers=data.users||[];
+    const box=$("users-list2");
+    if(!allUsers.length){box.innerHTML='<p class="muted">Sin usuarios.</p>';return;}
+    box.innerHTML=allUsers.map(u=>{
+      const branches=u.role==="supervisor"?(u.branches||[]).join(", "):(u.branch||"");
+      return '<div class="card" style="margin:8px 0"><b>'+(u.name||u.email)+'</b><div class="muted">'+(u.role||"gerente")+' · '+branches+'</div><div class="muted" style="font-size:12px">'+(u.email||"")+'</div></div>';
+    }).join("");
+  }catch(e){toast(e.message);}
+  finally{$("btn-load-users2").textContent="Cargar usuarios";}
+}
+$("btn-load-users2").addEventListener("click",loadUsersList);
+
 async function edgeCall(body){
   const admin_secret=$("admin-secret").value;
   if(!admin_secret){toast("Escribe la contraseña de administrador primero");throw new Error("no admin");}
