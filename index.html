@@ -50,9 +50,9 @@ input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px
     </div>
     <div id="branch-multi" class="hidden">
       <label class="f">Sucursales que le corresponden</label>
-      <input id="branch-input" placeholder="Escribe sucursal y Enter">
-      <div id="chips"></div>
-      <p class="muted" style="margin:6px 0 0">Toca una sucursal para quitarla.</p>
+      <button class="btn secondary" id="btn-load-branches" style="margin-bottom:8px">Cargar sucursales de gerentes</button>
+      <div id="branch-list"></div>
+      <p class="muted" style="margin:6px 0 0">Marca las sucursales que le corresponden.</p>
     </div>
     <p id="msg" class="muted" style="color:#8E1616"></p>
     <button class="btn primary" id="btn-create" style="margin-top:12px">Crear usuario</button>
@@ -68,25 +68,34 @@ function toast(m){const t=$("toast");t.textContent=m;t.classList.remove("hidden"
 const EDGE_URL="https://edbkdmyiydnscvkenplp.supabase.co/functions/v1/crear-usuario";
 const SUPABASE_KEY="sb_publishable_B96vKWPFFVNNc6J5WTJbHQ_h-MaMjLR";
 let supBranches=[];
-function renderChips(){
-  $("chips").innerHTML=supBranches.map((b,i)=>'<span class="branch-chip">'+b+' <button data-i="'+i+'">×</button></span>').join("");
-  $("chips").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{supBranches.splice(parseInt(btn.dataset.i,10),1);renderChips();}));
+async function loadBranches(){
+  const admin_secret=$("admin-secret").value;
+  if(!admin_secret){toast("Escribe la contraseña de administrador primero");return;}
+  $("btn-load-branches").textContent="Cargando…";
+  try{
+    const res=await fetch(EDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify({admin_secret,action:"list-branches"})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||data.error){toast(data.error||"Error cargando sucursales");return;}
+    const list=data.branches||[];
+    if(!list.length){$("branch-list").innerHTML='<p class="muted">No hay sucursales de gerentes todavía.</p>';return;}
+    $("branch-list").innerHTML=list.map(b=>'<label style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #F0E2C8"><input type="checkbox" value="'+b+'" style="width:auto"> '+b+'</label>').join("");
+  }catch(e){toast("Error: "+e.message);}
+  finally{$("btn-load-branches").textContent="Cargar sucursales de gerentes";}
 }
+$("btn-load-branches") && ($("btn-load-branches").onclick=loadBranches);
 $("role").addEventListener("change",()=>{
   const sup=$("role").value==="supervisor";
   $("branch-single").classList.toggle("hidden",sup);
   $("branch-multi").classList.toggle("hidden",!sup);
 });
-$("branch-input").addEventListener("keydown",e=>{
-  if(e.key==="Enter"){e.preventDefault();const v=$("branch-input").value.trim().toUpperCase();if(v&&!supBranches.includes(v)){supBranches.push(v);renderChips();}$("branch-input").value="";}
-});
+
 $("btn-create").addEventListener("click",async()=>{
   const admin_secret=$("admin-secret").value;
   const username=$("username").value.trim();
   const password=$("password").value;
   const role=$("role").value;
   let branches=[];
-  if(role==="supervisor") branches=supBranches.slice();
+  if(role==="supervisor") branches=[...document.querySelectorAll("#branch-list input:checked")].map(el=>el.value);
   else { const b=$("branch").value.trim().toUpperCase(); if(b) branches=[b]; }
   $("msg").textContent="";
   if(!admin_secret||!username||!password||!branches.length){$("msg").textContent="Faltan datos: contraseña de admin, usuario, contraseña y sucursal(es).";return;}
@@ -96,7 +105,7 @@ $("btn-create").addEventListener("click",async()=>{
     const data=await res.json().catch(()=>({}));
     if(!res.ok||data.error){$("msg").textContent=data.error||("Error "+res.status);return;}
     toast("Usuario creado: "+data.email+" ("+data.role+")");
-    $("username").value="";$("password").value="";$("branch").value="";supBranches=[];renderChips();
+    $("username").value="";$("password").value="";$("branch").value="";supBranches=[];$("branch-list").innerHTML="";
   }catch(e){$("msg").textContent="Error de conexión: "+e.message;}
   finally{$("btn-create").disabled=false;$("btn-create").textContent="Crear usuario";}
 });
