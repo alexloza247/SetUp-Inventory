@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Setup Inventory — Administración</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:#FBF3E4;color:#3A2A1A}
+header{background:#8E1616;color:#fff;padding:16px}
+header h1{margin:0;font-size:22px}
+header p{margin:4px 0 0;opacity:.9;font-size:13px}
+main{max-width:720px;margin:0 auto;padding:14px 12px 80px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(142,22,22,.08)}
+.btn{border:none;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer;width:100%}
+.btn.primary{background:#8E1616;color:#fff}
+.btn.secondary{background:#F0E2C8;color:#8E1616}
+label.f{display:block;margin:12px 0 6px;font-weight:700;font-size:14px}
+input,select{width:100%;padding:12px;border:1px solid #EAD9B8;border-radius:10px;font-size:16px;background:#fff}
+.muted{color:#9A7B4F;font-size:14px}
+.branch-chip{display:inline-flex;align-items:center;gap:6px;background:#F0E2C8;border-radius:20px;padding:6px 10px;margin:4px 4px 0 0;font-size:14px}
+.branch-chip button{background:none;border:none;color:#8E1616;font-weight:800;cursor:pointer}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;background:#3A2A1A;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:99;max-width:90vw;text-align:center}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Setup Inventory</h1>
+  <p>Crear usuarios · Fanáticos de la Pizza</p>
+</header>
+<main>
+  <div class="card">
+    <h2 style="margin-top:0">Nuevo usuario</h2>
+    <label class="f">Contraseña de administrador</label>
+    <input id="admin-secret" type="password" placeholder="ADMIN_SECRET">
+    <label class="f">Usuario</label>
+    <input id="username" placeholder="Ej. ARELY BELTRAN">
+    <label class="f">Contraseña</label>
+    <input id="password" type="password" placeholder="Mínimo 6 caracteres">
+    <label class="f">Rol</label>
+    <select id="role">
+      <option value="gerente">Gerente</option>
+      <option value="colaborador">Colaborador</option>
+      <option value="supervisor">Supervisor</option>
+    </select>
+    <div id="branch-single">
+      <label class="f">Sucursal</label>
+      <input id="branch" placeholder="Ej. FILADELFIA">
+    </div>
+    <div id="branch-multi" class="hidden">
+      <label class="f">Sucursales que le corresponden</label>
+      <input id="branch-input" placeholder="Escribe sucursal y Enter">
+      <div id="chips"></div>
+      <p class="muted" style="margin:6px 0 0">Toca una sucursal para quitarla.</p>
+    </div>
+    <p id="msg" class="muted" style="color:#8E1616"></p>
+    <button class="btn primary" id="btn-create" style="margin-top:12px">Crear usuario</button>
+  </div>
+  <div class="card">
+    <p class="muted" style="margin:0">El usuario se crea en Supabase con login <b>usuario@keepinventory.local</b>. Gerente/colaborador quedan ligados a una sucursal; el supervisor puede ver varias.</p>
+  </div>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script>
+const $=id=>document.getElementById(id);
+function toast(m){const t=$("toast");t.textContent=m;t.classList.remove("hidden");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.add("hidden"),3500);}
+const EDGE_URL="https://edbkdmyiydnscvkenplp.supabase.co/functions/v1/crear-usuario";
+const SUPABASE_KEY="sb_publishable_B96vKWPFFVNNc6J5WTJbHQ_h-MaMjLR";
+let supBranches=[];
+function renderChips(){
+  $("chips").innerHTML=supBranches.map((b,i)=>'<span class="branch-chip">'+b+' <button data-i="'+i+'">×</button></span>').join("");
+  $("chips").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{supBranches.splice(parseInt(btn.dataset.i,10),1);renderChips();}));
+}
+$("role").addEventListener("change",()=>{
+  const sup=$("role").value==="supervisor";
+  $("branch-single").classList.toggle("hidden",sup);
+  $("branch-multi").classList.toggle("hidden",!sup);
+});
+$("branch-input").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){e.preventDefault();const v=$("branch-input").value.trim().toUpperCase();if(v&&!supBranches.includes(v)){supBranches.push(v);renderChips();}$("branch-input").value="";}
+});
+$("btn-create").addEventListener("click",async()=>{
+  const admin_secret=$("admin-secret").value;
+  const username=$("username").value.trim();
+  const password=$("password").value;
+  const role=$("role").value;
+  let branches=[];
+  if(role==="supervisor") branches=supBranches.slice();
+  else { const b=$("branch").value.trim().toUpperCase(); if(b) branches=[b]; }
+  $("msg").textContent="";
+  if(!admin_secret||!username||!password||!branches.length){$("msg").textContent="Faltan datos: contraseña de admin, usuario, contraseña y sucursal(es).";return;}
+  $("btn-create").disabled=true; $("btn-create").textContent="Creando…";
+  try{
+    const res=await fetch(EDGE_URL,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,"Authorization":"Bearer "+SUPABASE_KEY},body:JSON.stringify({admin_secret,username,password,role,branches})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok||data.error){$("msg").textContent=data.error||("Error "+res.status);return;}
+    toast("Usuario creado: "+data.email+" ("+data.role+")");
+    $("username").value="";$("password").value="";$("branch").value="";supBranches=[];renderChips();
+  }catch(e){$("msg").textContent="Error de conexión: "+e.message;}
+  finally{$("btn-create").disabled=false;$("btn-create").textContent="Crear usuario";}
+});
+</script>
+</body>
+</html>
